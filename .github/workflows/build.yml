@@ -20,6 +20,118 @@ jobs:
           git rev-parse HEAD
           chmod +x gradlew
 
+      - name: Apply Mochi minimal defaults patch
+        working-directory: dbtype
+        run: |
+          python3 - <<'PY'
+          #!/usr/bin/env python3
+          """Mochi-style minimal defaults for DbType v1.4.0 @39de97c.
+          Run from DbType repo root. Fails loudly if any pattern is missing/duplicated."""
+          import pathlib, sys
+
+          F = "app/src/main/java/com/zhengnan/dbtype/settings/DbTypeSettings.kt"
+          G = "app/build.gradle.kts"
+
+          REPL = [
+              (F, '''            displayName = "品牌强调色",
+                      lightDefault = 0xFF4F84FF.toInt(),
+                      darkDefault = 0xFF4F84FF.toInt(),''',
+                  '''            displayName = "品牌强调色",
+                      lightDefault = 0xFF111111.toInt(),
+                      darkDefault = 0xFFFFFFFF.toInt(),'''),
+              (F, '''            displayName = "候选词强调色",
+                      lightDefault = 0xFF4F84FF.toInt(),
+                      darkDefault = 0xFF66BFFF.toInt(),''',
+                  '''            displayName = "候选词强调色",
+                      lightDefault = 0xFF111111.toInt(),
+                      darkDefault = 0xFFFFFFFF.toInt(),'''),
+              (F, '''            displayName = "键盘徽标颜色",
+                      lightDefault = 0xFF4F84FF.toInt(),
+                      darkDefault = 0xFF66BFFF.toInt(),''',
+                  '''            displayName = "键盘徽标颜色",
+                      lightDefault = 0xFF111111.toInt(),
+                      darkDefault = 0xFFFFFFFF.toInt(),'''),
+              (F, '''            displayName = "普通按键底色",
+                      lightDefault = 0xABFFFFFF.toInt(),
+                      darkDefault = 0x2BEDEDED,''',
+                  '''            displayName = "普通按键底色",
+                      lightDefault = 0xFFF2F2F0.toInt(),
+                      darkDefault = 0xFF1C1C1E.toInt(),'''),
+              (F, '''            displayName = "功能按键底色",
+                      lightDefault = 0x7ABDC2C8,
+                      darkDefault = 0x1EFFFFFF,''',
+                  '''            displayName = "功能按键底色",
+                      lightDefault = 0xFFE8E8E5.toInt(),
+                      darkDefault = 0xFF2C2C2E.toInt(),'''),
+              (F, "const val DEFAULT_LIGHT_BG = 0xBDD4D4D4.toInt()",
+                  "const val DEFAULT_LIGHT_BG = 0xFFFFFFFF.toInt()"),
+              (F, "const val DEFAULT_DARK_BG = 0x40000000",
+                  "const val DEFAULT_DARK_BG = 0xFF000000.toInt()"),
+              (F, "const val DEFAULT_CORNER_RADIUS = 28",
+                  "const val DEFAULT_CORNER_RADIUS = 16"),
+              (F, "const val DEFAULT_KEY_CORNER_RADIUS = 10",
+                  "const val DEFAULT_KEY_CORNER_RADIUS = 8"),
+              (F, "const val DEFAULT_EDGE_HIGHLIGHT_ENABLED = true",
+                  "const val DEFAULT_EDGE_HIGHLIGHT_ENABLED = false"),
+              (F, "const val DEFAULT_EDGE_HIGHLIGHT_INTENSITY = 80",
+                  "const val DEFAULT_EDGE_HIGHLIGHT_INTENSITY = 0"),
+              (F, "const val DEFAULT_CANDIDATE_BG_ALPHA = 150",
+                  "const val DEFAULT_CANDIDATE_BG_ALPHA = 0"),
+              (F, "const val DEFAULT_CANDIDATE_BG_CORNER = 14f",
+                  "const val DEFAULT_CANDIDATE_BG_CORNER = 8f"),
+              (F, "const val DEFAULT_TOOLBAR_ICON_BG_OPACITY = 150",
+                  "const val DEFAULT_TOOLBAR_ICON_BG_OPACITY = 0"),
+              (F, "blurRadius = m[KEY_BLUR_RADIUS] as? Int ?: DEFAULT_BLUR_RADIUS,",
+                  "blurRadius = m[KEY_BLUR_RADIUS] as? Int ?: 0,"),
+              (F, "smoothCorners = m[KEY_SMOOTH_CORNERS] as? Boolean ?: true,",
+                  "smoothCorners = m[KEY_SMOOTH_CORNERS] as? Boolean ?: false,"),
+              (F, "val rawUseSf = m[KEY_USE_SF_PRO_FONT] as? Boolean ?: true",
+                  "val rawUseSf = m[KEY_USE_SF_PRO_FONT] as? Boolean ?: false"),
+              (F, "} ?: if (rawUseSf) FONT_MODE_SF_PRO else FONT_MODE_DOUBAO",
+                  "} ?: FONT_MODE_SYSTEM"),
+              (F, "useSfSymbols = m[KEY_USE_SF_SYMBOLS] as? Boolean ?: true,",
+                  "useSfSymbols = m[KEY_USE_SF_SYMBOLS] as? Boolean ?: false,"),
+              (F, "        blurRadius = DEFAULT_BLUR_RADIUS,",
+                  "        blurRadius = 0,"),
+              (F, "        smoothCorners = true,",
+                  "        smoothCorners = false,"),
+              (F, "        useSfProFont = true,",
+                  "        useSfProFont = false,"),
+              (F, "        fontMode = FONT_MODE_SF_PRO,",
+                  "        fontMode = FONT_MODE_SYSTEM,"),
+              (F, "        useSfSymbols = true,",
+                  "        useSfSymbols = false,"),
+              (F, "put(KEY_PROFILES_VERSION, 1)",
+                  "put(KEY_PROFILES_VERSION, 2)"),
+              (F, "        if ((this[KEY_PROFILES_VERSION] as? Int ?: 0) < 1) return defaultProfiles()",
+                  "        val profilesVersion = this[KEY_PROFILES_VERSION] as? Int ?: 0\n"
+                  "        if (profilesVersion < 1) return defaultProfiles()"),
+              (F, "        return Profiles(",
+                  "        val parsed = Profiles("),
+              (F, '''            germanUmlautShowSilkscreen = this[KEY_GERMAN_UMLAUT_SHOW_SILKSCREEN] as? Boolean ?: true
+                  ).normalized()
+              }''',
+                  '''            germanUmlautShowSilkscreen = this[KEY_GERMAN_UMLAUT_SHOW_SILKSCREEN] as? Boolean ?: true
+                  ).normalized()
+                  return if (profilesVersion < 2) {
+                      parsed.copy(light = defaultSnapshot(false), dark = defaultSnapshot(true))
+                  } else parsed
+              }'''),
+              (G, "versionCode = 17", "versionCode = 18"),
+              (G, 'versionName = "1.4.0"', 'versionName = "1.4.0-mochi"'),
+          ]
+
+          for fname, old, new in REPL:
+              p = pathlib.Path(fname)
+              s = p.read_text(encoding="utf-8")
+              n = s.count(old)
+              if n != 1:
+                  sys.exit(f"PATCH FAIL {fname}: pattern occurs {n}x (want 1): {old[:90]!r}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+              print(f"ok {fname}: {old.splitlines()[0][:70]}")
+          print(f"ALL {len(REPL)} PATCHES APPLIED")
+          PY
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,5 +166,5 @@ jobs:
           gh release create "build-${{ github.run_number }}" dbtype-module.apk \
             --repo "${{ github.repository }}" \
             --title "DbType module build ${{ github.run_number }}" \
-            --notes "DbType v1.4.0 module APK built by GitHub Actions from upstream 39de97c" || \
+            --notes "DbType 1.4.0-mochi module APK (Mochi minimal defaults) built by GitHub Actions from upstream 39de97c" || \
           gh release upload "build-${{ github.run_number }}" dbtype-module.apk --clobber --repo "${{ github.repository }}"
