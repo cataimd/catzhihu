@@ -1,0 +1,57 @@
+name: Build DbType module
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone upstream DbType v1.4.0
+        run: |
+          git clone https://github.com/ZhengNan-dev/DbType.git dbtype
+          cd dbtype
+          git checkout 39de97c
+          git rev-parse HEAD
+          chmod +x gradlew
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 37.2
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" || sdkmanager --list | grep -i "android-37" | head -20
+
+      - name: Build module APK
+        working-directory: dbtype
+        run: |
+          ./gradlew :app:assembleRelease --stacktrace || ./gradlew :app:assembleDebug --stacktrace
+          find app/build/outputs -name "*.apk" -exec ls -la {} \;
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbtype-module
+          path: dbtype/app/build/outputs/apk/**/*.apk
+
+      - name: Publish APK to release for download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find dbtype/app/build/outputs/apk -name "*.apk" | head -1)
+          cp "$APK" dbtype-module.apk
+          gh release create "build-${{ github.run_number }}" dbtype-module.apk \
+            --repo "${{ github.repository }}" \
+            --title "DbType module build ${{ github.run_number }}" \
+            --notes "DbType v1.4.0 module APK built by GitHub Actions from upstream 39de97c" || \
+          gh release upload "build-${{ github.run_number }}" dbtype-module.apk --clobber --repo "${{ github.repository }}"
